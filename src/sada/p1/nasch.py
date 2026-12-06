@@ -83,4 +83,30 @@ class RingRoad:
 
         Folosiți self.rng pentru numerele aleatoare, ca rezultatele să depindă doar de seed.
         """
-        raise NotImplementedError("RingRoad.step (GHID.md, pasul 1)")
+        # Calcularea distanțelor dintre vehicule
+        gaps = self.gaps()
+
+        # 1. Accelerare
+        v = np.minimum(self.vel + 1, self.vmax)
+
+        # 2. Frânare
+        v = np.minimum(v, gaps)
+
+        # 3. Încetinire aleatoare
+        slow = self.rng.random(self.n) < self.p
+        v = np.where(slow, np.maximum(v - 1, 0), v)
+
+        # 4. Deplasare
+        pos = (self.pos + v) % self.L
+
+        # Actualizarea stării vehiculelor blocate
+        blocked = (v == 0) & (gaps == 0)
+
+        # Reordonarea vehiculelor
+        order = np.argsort(pos)
+        self.pos = pos[order]
+        self.vel = v[order]
+        self.blocked_before = blocked[order]
+
+        # Incrementarea timpului
+        self.t += 1
