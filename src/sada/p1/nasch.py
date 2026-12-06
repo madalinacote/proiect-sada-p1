@@ -83,17 +83,28 @@ class RingRoad:
 
         Folosiți self.rng pentru numerele aleatoare, ca rezultatele să depindă doar de seed.
         """
-        # Calcularea distanțelor dintre vehicule
+        # Calcularea distanțelor și salvarea vitezelor vechi
         gaps = self.gaps()
+        old_v = self.vel.copy()
 
         # 1. Accelerare
-        v = np.minimum(self.vel + 1, self.vmax)
+        v = np.minimum(old_v + 1, self.vmax)
+
+        # Slow-to-start
+        if self.rule == "sts":
+            waiting = self.blocked_before & (gaps > 0)
+            v = np.where(waiting, 0, v)
 
         # 2. Frânare
         v = np.minimum(v, gaps)
 
         # 3. Încetinire aleatoare
-        slow = self.rng.random(self.n) < self.p
+        if self.rule == "vdr":
+            pr = np.where(old_v == 0, self.p0, self.p)
+        else:
+            pr = self.p
+
+        slow = self.rng.random(self.n) < pr
         v = np.where(slow, np.maximum(v - 1, 0), v)
 
         # 4. Deplasare
