@@ -21,10 +21,10 @@ model:
 controller:
   window_s: 60         # bucla rulează la fiecare 30-60 s simulate
   # praguri de densitate [veh/km/bandă]; alegeți-le din diagrama fundamentală
-  enter_dense: null    # TODO
-  exit_dense: null     # TODO (mai mic decât enter_dense -> histerezis)
-  enter_jam: null      # TODO
-  exit_jam: null       # TODO
+  enter_dense: 25    # TODO
+  exit_dense: 20     # TODO (mai mic decât enter_dense -> histerezis)
+  enter_jam: 60      # TODO
+  exit_jam: 50       # TODO
 
 scenarios:             # exemple; înlocuiți debitele cu profilul din pachet
   cerere_scazuta:  {inflow_veh_h: 600}
