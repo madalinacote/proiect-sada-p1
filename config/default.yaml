@@ -35,6 +35,10 @@ scenarios:             # exemple; înlocuiți debitele cu profilul din pachet
     inflow_veh_h: 1200
     incident: {lane: 0, position_m: 2000, start_s: 1800, duration_s: 120}
 
+  incident_trafic_intens:
+    inflow_veh_h: 2400
+    incident: {lane: 0, position_m: 2000, start_s: 1800, duration_s: 120}
+
 variants:
   fix_nasch:  {controller: fixed, rule: nasch}
   fix_vdr:    {controller: fixed, rule: vdr}
@@ -67,4 +71,4 @@ sumo:
 env:
   required_modules: [traci, sumolib]
   required_binaries: [sumo, netconvert]
-  expected_files: [data/p1_coridor, data/sumo/coridor.net.xml]
+  expected_files: [data/p1_coridor, data/sumo/coridor_drept.net.xml]

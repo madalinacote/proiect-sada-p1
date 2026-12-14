@@ -45,7 +45,6 @@ def simulate(cfg, scen, adaptive, seed, duration_s, log_path=None):
             cor.block(inc["lane"], int(inc["position_m"] / m["cell_m"]), active)
         cor.step()
         
-        cor.step()
 
         # Colectam masuratorile la fiecare pas
         meas = cor.segment_measurements()
