@@ -21,23 +21,57 @@ class TrafficController(Controller):
     }
 
     # M - Monitorizare
-    def monitor(self, corridor, t):
+    
+    # Colectarea masuratorilor la fiecare pas
+    def collect(self, corridor):
 
         measurements = corridor.segment_measurements()
 
-        return {
+        samples = self.k.state.setdefault("samples", [])
+
+        samples.append({
             "density_veh_km": np.asarray(
                 measurements["density_veh_km"],
                 dtype=float
-            ).tolist(),
+            ).copy(),
 
             "speed_km_h": np.asarray(
                 measurements["speed_km_h"],
                 dtype=float
-            ).tolist(),
+            ).copy(),
+        })
 
+    # M - Monitorizare
+    def monitor(self, corridor, t):
+
+        samples = self.k.state.setdefault("samples", [])
+
+        # Compatibilitate cu testele si apelurile directe
+        if not samples:
+            self.collect(corridor)
+
+        density = np.mean(
+            [s["density_veh_km"] for s in samples],
+            axis=0
+        )
+
+        speed = np.mean(
+            [s["speed_km_h"] for s in samples],
+            axis=0
+        )
+
+        sample_count = len(samples)
+
+        samples.clear()
+
+        return {
+            "density_veh_km": density.tolist(),
+            "speed_km_h": speed.tolist(),
             "current_rules": list(corridor.segment_rule),
+            "sample_count": sample_count,
         }
+
+
 
     # A - Analiza regimului de trafic
     def analyze(self, measurements, t):

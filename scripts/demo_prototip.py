@@ -30,20 +30,46 @@ def simulate(cfg, scen, adaptive, seed, duration_s, log_path=None):
     cor = Corridor(cfg, scen["inflow_veh_h"], rng)
     ctrl = TrafficController(cfg["controller"], log_path=log_path) if adaptive else FixedController()
     inc = scen.get("incident")
-    seg = int(inc["position_m"] // m["segment_m"]) if inc else 0
+    seg = (
+        int(inc["position_m"] / cor.cell_m)
+        // cor.segment_cells
+        if inc else 0
+    )
     window = int(cfg["controller"]["window_s"] / dt)
     t_s, v_seg = [], []
+    speed_samples = []
     for step in range(int(duration_s / dt)):
         t = step * dt
         if inc:
             active = inc["start_s"] <= t < inc["start_s"] + inc["duration_s"]
             cor.block(inc["lane"], int(inc["position_m"] / m["cell_m"]), active)
         cor.step()
-        if step % window == 0 and step > 0:
-            meas = cor.segment_measurements()
-            t_s.append(t)
-            v_seg.append(float(np.asarray(meas["speed_km_h"])[seg]))
-            ctrl.step(cor, t)
+        
+        cor.step()
+
+        # Colectam masuratorile la fiecare pas
+        meas = cor.segment_measurements()
+
+        speed_samples.append(
+            float(np.asarray(meas["speed_km_h"])[seg])
+        )
+
+        if adaptive:
+            ctrl.collect(cor)
+
+        # Controllerul ia decizii la finalul ferestrei
+        if (step + 1) % window == 0:
+
+            current_time = (step + 1) * dt
+
+            t_s.append(current_time)
+
+            v_seg.append(float(np.mean(speed_samples)))
+
+            speed_samples.clear()
+
+            ctrl.step(cor, current_time)
+
     return t_s, v_seg, cor
 
 
