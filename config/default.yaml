@@ -58,11 +58,11 @@ osm:
   out: data/raw/coridor.osm
 
 sumo:
-  net: data/sumo/coridor.net.xml
+  net: data/sumo/coridor_drept.net.xml
   flows: data/sumo/flows.rou.xml
   # ID-urile muchiilor de început și sfârșit ale coridorului (le găsiți în netedit)
-  from_edge: "TODO"
-  to_edge: "TODO"
+  from_edge: "S0"
+  to_edge: "S9"
 
 env:
   required_modules: [traci, sumolib]
