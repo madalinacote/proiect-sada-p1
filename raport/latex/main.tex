@@ -1,161 +1,1508 @@
-% =====================================================================
-% Șablon de raport pentru proiectul SADA (8-12 pagini fără anexe, A4, 11 pt).
-% Overleaf: arhivați folderul latex/ și încărcați-l (New Project > Upload Project);
-%           acolo IEEEtran există și șablonul arată ca un articol IEEE.
-% Local:    latexmk -pdf main.tex  (fără IEEEtran instalat se folosește article).
-% Figurile și tabelele se iau direct din ../../results/, generate de
-% scripts/make_figures.py; pe Overleaf copiați-le în latex/figuri/.
-% =====================================================================
+
 \IfFileExists{IEEEtran.cls}
   {\documentclass[conference,a4paper,11pt]{IEEEtran}}
-  {\documentclass[a4paper,twocolumn,11pt]{article}\usepackage[margin=1.8cm]{geometry}}
+  {\documentclass[a4paper,twocolumn,11pt]{article}
+   \usepackage[margin=1.8cm]{geometry}}
+
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\IfFileExists{romanian.ldf}{\usepackage[romanian]{babel}}{\usepackage{babel}\babelprovide[import,main]{romanian}}
+\usepackage[romanian]{babel}
 \usepackage{graphicx,booktabs,amsmath,xcolor}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc}
 \usepackage{cite}
+\usepackage{placeins}
 \usepackage[hidelinks]{hyperref}
 
-% figură din results/ dacă există, altfel un chenar cu numele fișierului
-\newcommand{\figsau}[2]{%
-  \IfFileExists{../../results/figures/#1.pdf}{\includegraphics[width=#2]{../../results/figures/#1.pdf}}{%
-  \IfFileExists{figuri/#1.pdf}{\includegraphics[width=#2]{figuri/#1.pdf}}{%
-  \fbox{\parbox{0.9#2}{\centering\small\vspace{2em}Figura \texttt{\detokenize{#1}.pdf} lipsește:\\rulați \texttt{scripts/make\_figures.py}\vspace{2em}}}}}}
+\graphicspath{{../../results/figures/}{figuri/}}
 
 \begin{document}
 
 \title{Selecția adaptivă a regulilor într-un automat celular de trafic urban}
-\author{Nume Prenume, Nume Prenume\\
-Facultatea de Automatică și Calculatoare, Universitatea Politehnica Timișoara\\
-\texttt{prenume.nume@student.upt.ro}}
+
+\author{Coțe Mădălina-Andreea, Ilia Delia-Alexandra\\
+Master -- Tehnologii Informatice\\
+Facultatea de Robotică, Inteligență Artificială și Sisteme Autonome\\
+Universitatea Politehnica Timișoara}
+
 \maketitle
 
 \begin{abstract}
-% 150-200 de cuvinte: problema, metoda, cel puțin un rezultat numeric, ce înseamnă.
-% Îl scrieți ultimul.
-Problema în două propoziții. Ce ați construit. Cum ați testat. Rezultatul principal,
-cu un număr (de exemplu: „controllerul reduce ... cu X\,\% față de varianta fixă,
-pe 20 de rulări''). Ce înseamnă rezultatul.
+Creșterea cererii de transport urban și apariția incidentelor rutiere determină variații ale densității, vitezei și capacității de circulație, ceea ce motivează investigarea unor modele de trafic capabile să își adapteze comportamentul în funcție de condițiile observate. Lucrarea propune un simulator bazat pe automate celulare, care integrează regulile Nagel--Schreckenberg, Velocity-Dependent Randomization și Slow-to-start, împreună cu un controller autoadaptiv organizat conform arhitecturii MAPE-K, pentru un coridor urban de aproximativ patru kilometri, cu două benzi. Evaluarea experimentală cuprinde șase scenarii de trafic, patru variante de funcționare și 20 de seed-uri pentru fiecare configurație, însumând 480 de rulări, iar comportamentul automatului celular este analizat suplimentar prin comparație cu simulatorul microscopic SUMO. În scenariul de suprasarcină, varianta adaptivă reduce timpul mediu de parcurs de la 404,4 la 342,1 secunde, reprezentând o reducere de 15,4\%, însă debitul la ieșire scade simultan cu 20,0\%. Rezultatele evidențiază funcționarea mecanismului de adaptare și existența unui compromis între indicatorii de performanță, sugerând necesitatea optimizării strategiei de selecție a regulilor prin considerarea simultană a timpului de parcurs, debitului și acumulării vehiculelor.
 \end{abstract}
 
-\noindent\textbf{Cuvinte cheie:} sisteme autoadaptive, MAPE-K, ...
+\noindent\textbf{Cuvinte cheie:}
+sisteme autoadaptive, MAPE-K, automate celulare,
+trafic urban, NaSch, VDR, STS, SUMO.
 
+% ==========================================================
 \section{Introducere}
-% aprox. 1 pagină: context, ce lipsește, obiectiv, contribuții verificabile.
-Contextul și motivația \cite{nagel1992,maerivoet2005}.
+% ==========================================================
 
-Contribuțiile lucrării sunt:
+Traficul urban reprezintă un sistem dinamic complex, caracterizat
+prin interacțiuni între vehicule, variații ale cererii de transport
+și apariția unor perturbări neprevăzute. Creșterea densității
+vehiculelor poate conduce la reducerea vitezei medii, formarea
+ambuteiajelor și creșterea timpilor de deplasare.
+
+Simularea traficului permite investigarea acestor fenomene într-un
+mediu controlat, fără intervenții asupra infrastructurii reale.
+Automatele celulare reprezintă o metodă de modelare microscopică
+în care spațiul, timpul și viteza sunt discretizate. Evoluția
+sistemului rezultă din aplicarea unor reguli locale de deplasare.
+
+Modelul Nagel--Schreckenberg (NaSch) constituie un exemplu
+fundamental al acestei abordări \cite{nagel1992}. Prin utilizarea
+unui număr redus de reguli, modelul poate reproduce fenomene
+precum formarea spontană a coloanelor de vehicule și propagarea
+congestiei.
+
+Totuși, utilizarea unei singure reguli pe întreaga durată a
+simulării presupune păstrarea aceluiași comportament indiferent
+de starea traficului. În realitate, comportamentul vehiculelor
+diferă între regimurile de circulație liberă, aglomerată și
+blocată.
+
+Modelele Velocity-Dependent Randomization (VDR) și
+Slow-to-start (STS) introduc mecanisme suplimentare pentru
+reprezentarea pornirii întârziate a vehiculelor și a efectelor
+asociate congestiei.
+
+În acest context, obiectivul proiectului este dezvoltarea unui
+automat celular care poate selecta dinamic regula de simulare
+utilizată pe fiecare tronson al unui coridor urban.
+
+Adaptarea este realizată printr-un controller bazat pe
+arhitectura MAPE-K: Monitorizare, Analiză, Planificare,
+Execuție și Cunoștințe.
+
+Sistemul propus nu intervine direct asupra infrastructurii
+rutiere reale și nu reprezintă un controller de semaforizare.
+Adaptarea are loc la nivelul regulilor automatului celular,
+cu scopul evaluării comportamentului diferitelor modele de
+trafic în condiții variabile.
+
+Contribuțiile principale ale lucrării sunt:
+
 \begin{itemize}
-  \item ...
-  \item ...
+\item Implementarea modelelor NaSch, VDR și STS pentru
+simularea microscopică a traficului.
+
+\item Dezvoltarea unui coridor urban cu două benzi,
+generarea vehiculelor și simularea incidentelor.
+
+\item Implementarea unei bucle MAPE-K care selectează
+regula de deplasare pe fiecare tronson.
+
+\item Calibrarea pragurilor controllerului utilizând
+diagrama fundamentală a modelului NaSch.
+
+\item Realizarea unei comparații între automatul celular
+și simulatorul microscopic SUMO.
+
+\item Evaluarea experimentală a patru variante de
+funcționare în șase scenarii, prin 480 de rulări.
+
+\item Analiza statistică a timpului de parcurs, debitului
+la ieșire și timpului de revenire după incident.
 \end{itemize}
 
+% ==========================================================
 \section{Lucrări conexe}
-% 1-1,5 pagini, minimum 6 referințe, cel puțin 2 din GECCO, AHS, ICES, ALife sau ECAL.
-% Grupate pe idei; fiecare grup se încheie cu ce face lucrarea voastră diferit.
-\subsection{...}
+% ==========================================================
+
+\subsection{Automate celulare pentru simularea traficului}
+
+Nagel și Schreckenberg \cite{nagel1992} propun un model
+discret de trafic bazat pe patru reguli fundamentale:
+accelerare, frânare, încetinire aleatoare și deplasare.
+
+Modelul demonstrează că interacțiunile locale dintre vehicule
+pot produce fenomene colective complexe, fără definirea
+explicită a unui mecanism global de congestie.
+
+Maerivoet și De Moor \cite{maerivoet2005} analizează
+principalele categorii de automate celulare utilizate în
+modelarea traficului rutier. Lucrarea evidențiază importanța
+regulilor de actualizare, a parametrilor și a ipotezelor
+utilizate pentru reproducerea comportamentului traficului.
+
+Modelul VDR, analizat de Barlovic și colaboratorii
+\cite{barlovic1998}, introduce o probabilitate de
+randomizare dependentă de viteza vehiculului. Această
+modificare permite diferențierea comportamentului
+vehiculelor oprite de cel al vehiculelor aflate în mișcare.
+
+Mecanismele de tip Slow-to-start urmăresc reprezentarea
+pornirii întârziate a vehiculelor dintr-o coloană.
+Modelele de trafic discret și fluctuațiile asociate
+congestiei sunt investigate și în lucrarea lui Takayasu
+și Takayasu \cite{takayasu1993}.
+
+Spre deosebire de evaluarea izolată a unui singur model,
+proiectul propus utilizează cele trei familii de reguli
+în cadrul aceleiași infrastructuri de simulare și
+permite schimbarea lor dinamică pe tronsoane.
+
 \subsection{Sisteme autoadaptive}
-Bucla MAPE-K \cite{kephart2003} ... \cite{salehie2009}.
 
+Kephart și Chess \cite{kephart2003} prezintă conceptul
+de autonomic computing, în care sistemele software
+își gestionează comportamentul prin mecanisme de
+monitorizare și control.
+
+Arhitectura MAPE-K separă procesul decizional în
+patru etape funcționale, susținute de o bază de
+cunoștințe comună.
+
+Monitorizarea colectează informații despre sistem,
+analiza interpretează starea observată, planificarea
+determină acțiunile necesare, iar execuția aplică
+modificările asupra sistemului gestionat.
+
+Salehie și Tahvildari \cite{salehie2009} analizează
+principiile și dificultățile dezvoltării sistemelor
+software autoadaptive, inclusiv necesitatea definirii
+obiectivelor de adaptare și a mecanismelor de evaluare.
+
+În proiectul nostru, această arhitectură este
+utilizată pentru selecția regulilor automatului
+celular în funcție de densitatea traficului.
+
+\subsection{Metode adaptive pentru controlul traficului}
+
+Liao, Mei și Zhang \cite{liao2024} investighează
+utilizarea programării genetice pentru învățarea
+politicilor de control al semafoarelor.
+
+Abordarea evidențiază posibilitatea construirii
+unor politici decizionale care reacționează la
+condițiile observate ale traficului.
+
+Zhang și colaboratorii \cite{zhang2023} propun
+o metodă bazată pe Particle Swarm Optimization
+pentru optimizarea în timp real a temporizării
+semafoarelor.
+
+Aceste lucrări, publicate în cadrul conferinței
+GECCO, urmăresc optimizarea unor mecanisme de
+control al traficului.
+
+Sistemul propus diferă prin faptul că adaptarea
+nu modifică temporizarea semafoarelor, ci
+regulile locale ale modelului de simulare.
+
+Controllerul utilizează praguri explicite și
+histerezis, fără antrenarea unui model de
+învățare automată sau executarea unui algoritm
+evolutiv în timpul simulării.
+
+Această alegere facilitează interpretarea
+deciziilor și analiza relației dintre densitatea
+observată și regula selectată.
+
+\subsection{Simularea microscopică SUMO}
+
+SUMO (Simulation of Urban MObility) este un
+simulator microscopic utilizat pentru
+reprezentarea mobilității și evaluarea
+scenariilor de trafic \cite{lopez2018}.
+
+Spre deosebire de automatul celular discret,
+SUMO utilizează modele de deplasare care permit
+o reprezentare mai detaliată a poziției și
+vitezei vehiculelor.
+
+În cadrul proiectului, SUMO este utilizat ca
+referință externă pentru compararea diagramelor
+fundamentale ale traficului.
+
+Comparația urmărește comportamentul general
+al relației dintre densitate și debit, fără a
+presupune echivalența exactă a celor două modele.
+
+% ==========================================================
 \section{Sistemul propus}
-% 2-3 pagini: modelul, algoritmii, diagrama MAPE-K, parametrii și justificarea lor.
-\subsection{Modelul}
-\subsection{Bucla de adaptare}
-Fig.~\ref{fig:mapek} prezintă bucla MAPE-K a sistemului.
+% ==========================================================
 
-\begin{figure}[t]
+\subsection{Arhitectura generală}
+
+Sistemul este organizat modular în componente
+responsabile pentru simularea traficului,
+monitorizarea stării, adaptarea regulilor,
+executarea experimentelor și analiza rezultatelor.
+
+Simulatorul reprezintă sistemul gestionat, iar
+controllerul MAPE-K constituie componenta de
+gestionare adaptivă.
+
+Parametrii experimentali sunt definiți într-un
+fișier YAML, ceea ce permite configurarea
+scenariilor fără modificarea algoritmilor.
+
+Rezultatele sunt salvate în fișiere CSV și
+prelucrate ulterior pentru generarea automată
+a graficelor și tabelelor statistice.
+
+\subsection{Modelul discret al traficului}
+
+Drumul este împărțit în celule cu lungimea
+de 7,5 metri.
+
+O celulă poate fi liberă sau ocupată de un
+vehicul. Fiecare vehicul este caracterizat
+prin poziție, bandă și viteză discretă.
+
+Pasul temporal este de o secundă, iar viteza
+maximă este de două celule pe pas.
+
+Conversia vitezei discrete în kilometri pe
+oră este realizată prin relația:
+
+\begin{equation}
+v_{km/h}=v_{CA}\frac{l_{cel}}{\Delta t}\cdot 3,6
+\end{equation}
+
+Pentru parametrii utilizați rezultă:
+
+\begin{equation}
+v_{\max}=2\cdot 7,5\cdot 3,6=54\ km/h.
+\end{equation}
+
+Modelul este utilizat atât pentru un drum
+circular, necesar investigării diagramei
+fundamentale, cât și pentru un coridor urban
+deschis.
+
+Coridorul are lungimea nominală de 4000 m
+și două benzi de circulație.
+
+Prin discretizare sunt obținute 533 de
+celule pe fiecare bandă, corespunzătoare
+unei lungimi efective de 3997,5 m.
+
+\subsection{Regula Nagel--Schreckenberg}
+
+La fiecare pas temporal sunt aplicate
+următoarele operații:
+
+\textbf{Accelerare:}
+
+\begin{equation}
+v_i \leftarrow \min(v_i+1,v_{\max})
+\end{equation}
+
+\textbf{Frânare:}
+
+\begin{equation}
+v_i \leftarrow \min(v_i,d_i)
+\end{equation}
+
+unde $d_i$ reprezintă numărul de celule
+libere disponibile înaintea vehiculului.
+
+\textbf{Randomizare:}
+
+\begin{equation}
+v_i \leftarrow \max(v_i-1,0)
+\end{equation}
+
+Operația este aplicată cu probabilitatea $p$.
+
+\textbf{Deplasare:}
+
+\begin{equation}
+x_i(t+1)=x_i(t)+v_i(t+1)
+\end{equation}
+
+Actualizarea sincronă permite reprezentarea
+interacțiunilor dintre vehicule și evitarea
+ocupării aceleiași celule prin limitarea
+vitezei în funcție de spațiul disponibil.
+
+\subsection{Regula VDR}
+
+Velocity-Dependent Randomization modifică
+probabilitatea de încetinire în funcție
+de starea anterioară a vehiculului.
+
+\begin{equation}
+p_i=
+\begin{cases}
+p_0, & v_i(t)=0\\
+p, & v_i(t)>0
+\end{cases}
+\end{equation}
+
+În configurația experimentală se utilizează
+$p=0,3$ și $p_0=0,6$.
+
+Probabilitatea mai ridicată asociată vehiculelor
+oprite permite reprezentarea unui comportament
+de pornire mai lent.
+
+\subsection{Regula Slow-to-start}
+
+Regula STS introduce un mecanism de întârziere
+a pornirii vehiculelor oprite.
+
+Scopul este reprezentarea efectului de
+propagare a întârzierilor într-o coloană
+de vehicule.
+
+Varianta implementată este comparată cu
+NaSch și VDR în aceleași condiții de
+configurare experimentală.
+
+\subsection{Coridorul urban}
+
+Spre deosebire de drumul circular, coridorul
+urban permite intrarea și ieșirea vehiculelor.
+
+Numărul de sosiri la fiecare pas este
+generat printr-un proces Poisson, cu
+parametrul:
+
+\begin{equation}
+\lambda=\frac{Q\Delta t}{3600}
+\end{equation}
+
+unde $Q$ reprezintă cererea de trafic
+exprimată în vehicule pe oră.
+
+Vehiculele sunt introduse atunci când
+există spațiu disponibil la intrare.
+Sosirile care nu pot fi introduse
+imediat sunt păstrate într-o coadă.
+
+Schimbarea benzii este condiționată de
+existența unui avantaj de deplasare și
+de spațiul disponibil pe banda vecină,
+inclusiv în spatele vehiculului.
+
+La ieșirea din coridor sunt înregistrate
+timpul de parcurs și numărul vehiculelor
+care au finalizat traseul.
+
+Incidentele sunt simulate prin blocarea
+temporară a unei celule de pe una dintre
+benzi.
+
+În scenariile experimentale cu incident,
+perturbarea este introdusă la momentul
+1800 s, la poziția nominală de 2000 m,
+și este menținută timp de 120 s.
+
+\subsection{Monitorizarea traficului}
+
+Coridorul este împărțit în tronsoane cu
+lungimea nominală de 400 m.
+
+Densitatea unui tronson este calculată
+prin relația:
+
+\begin{equation}
+\rho_j(t)=
+\frac{N_j(t)}{L_j\cdot B}
+\end{equation}
+
+unde $N_j$ este numărul vehiculelor,
+$L_j$ este lungimea tronsonului în
+kilometri și $B$ este numărul benzilor.
+
+Viteza medie a tronsonului este:
+
+\begin{equation}
+\overline{v}_j(t)=
+\frac{1}{N_j(t)}
+\sum_{i=1}^{N_j(t)}v_i(t)
+\end{equation}
+
+Pentru tronsoanele fără vehicule,
+viteza raportată de simulator este zero.
+
+Controllerul colectează măsurători la
+fiecare pas al simulării și utilizează
+medii calculate pe ferestre de 60 s.
+
+Această abordare reduce sensibilitatea
+deciziilor la fluctuațiile instantanee.
+
+\subsection{Bucla MAPE-K}
+
+Figura~\ref{fig:mapek} prezintă
+arhitectura controllerului implementat.
+
+\begin{figure*}[t]
 \centering
-\resizebox{\columnwidth}{!}{%
+\resizebox{0.85\textwidth}{!}{%
 \begin{tikzpicture}[
-  bloc/.style={draw, rounded corners, fill=blue!6, align=center, font=\small, minimum width=3.4cm, minimum height=1.25cm},
-  kb/.style={draw, fill=orange!10, align=center, font=\scriptsize, minimum width=3.0cm, minimum height=0.9cm},
-  sis/.style={draw, fill=gray!12, align=center, font=\small, minimum width=9cm, minimum height=0.8cm},
-  sag/.style={-{Stealth[length=2.2mm]}, thick}]
-  \node[bloc] (M) {\textbf{Monitorizare}\\densitate, viteză\\pe tronsoane, la 60 s};
-  \node[bloc, right=2.2cm of M] (A) {\textbf{Analiză}\\liber / aglomerat / blocat\\(praguri cu histerezis)};
-  \node[bloc, below=2.4cm of A] (P) {\textbf{Planificare}\\regula pe tronson\\(NaSch, VDR, slow-to-start)};
-  \node[bloc, below=2.4cm of M] (E) {\textbf{Execuție}\\regula nouă\\la pasul următor};
-  \node[kb] at ($(M)!0.5!(P)$) (K) {\textbf{Cunoștințe}\\praguri, regimuri anterioare,\\jurnalul schimbărilor};
-  \node[sis, below=1.2cm of $(E)!0.5!(P)$] (S) {\textbf{Sistemul gestionat:} Automatul celular (coridorul)};
-  \draw[sag] (M) -- (A);
-  \draw[sag] (A) -- (P);
-  \draw[sag] (P) -- (E);
-  \draw[sag, dashed] (M) -- (K); \draw[sag, dashed] (A) -- (K);
-  \draw[sag, dashed] (P) -- (K); \draw[sag, dashed] (E) -- (K);
-  \draw[sag] (S.west) -| node[pos=0.75, left, font=\scriptsize]{senzori} ([xshift=-0.4cm]M.west) -- (M.west);
-  \draw[sag] (E.south) -- node[left, font=\scriptsize]{efectori} (E.south |- S.north);
-\end{tikzpicture}}
-\caption{Bucla MAPE-K a sistemului propus. Înlocuiți textele cu valorile concrete din proiect.}
-\label{fig:mapek}
-\end{figure}
+bloc/.style={draw,rounded corners,fill=blue!6,
+align=center,font=\small,minimum width=4cm,
+minimum height=1.4cm},
+kb/.style={draw,fill=orange!12,align=center,
+font=\small,minimum width=3.5cm},
+sis/.style={draw,fill=gray!12,align=center,
+font=\small,minimum width=10cm,
+minimum height=1cm},
+sag/.style={-{Stealth[length=2.2mm]},thick}
+]
 
-\subsection{Parametrii}
-\begin{table}[t]
+\node[bloc] (M) {
+\textbf{Monitorizare}\\
+Densitate și viteză\\
+Medii pe ferestre de 60 s};
+
+\node[bloc,right=3.2cm of M] (A) {
+\textbf{Analiză}\\
+Liber / aglomerat / blocat\\
+Praguri: 31, 26, 57, 49};
+
+\node[bloc,below=3cm of A] (P) {
+\textbf{Planificare}\\
+Liber: NaSch\\
+Aglomerat: VDR\\
+Blocat: STS};
+
+\node[bloc,below=3cm of M] (E) {
+\textbf{Execuție}\\
+Actualizarea regulii\\
+pe fiecare tronson};
+
+\node[kb] at ($(M)!0.5!(P)$) (K) {
+\textbf{Cunoștințe}\\
+Praguri și histerezis\\
+Regimuri anterioare\\
+Jurnalul deciziilor};
+
+\node[sis,below=1.4cm of $(E)!0.5!(P)$] (S) {
+\textbf{Sistem gestionat:}\\
+Automat celular -- coridor urban cu două benzi};
+
+\draw[sag] (M) -- (A);
+\draw[sag] (A) -- (P);
+\draw[sag] (P) -- (E);
+
+\draw[sag,dashed] (M) -- (K);
+\draw[sag,dashed] (A) -- (K);
+\draw[sag,dashed] (P) -- (K);
+\draw[sag,dashed] (E) -- (K);
+
+\draw[sag] (S.west) -|
+([xshift=-0.7cm]M.west) -- (M.west);
+
+\draw[sag] (E.south) --
+(E.south |- S.north);
+
+\end{tikzpicture}}
+\caption{Arhitectura MAPE-K a controllerului
+autoadaptiv. Pragurile de densitate sunt
+exprimate în vehicule/km/bandă.}
+\label{fig:mapek}
+\end{figure*}
+
+\textbf{Monitorizare (M).}
+Sunt colectate valorile densității și
+vitezei pentru fiecare tronson.
+Decizia de adaptare utilizează media
+măsurătorilor din ultima fereastră.
+
+\textbf{Analiză (A).}
+Starea fiecărui tronson este clasificată
+în unul dintre cele trei regimuri:
+liber, aglomerat sau blocat.
+
+\textbf{Planificare (P).}
+Pentru fiecare regim este selectată
+regula corespunzătoare: NaSch, VDR
+sau STS.
+
+\textbf{Execuție (E).}
+Regula selectată este transmisă
+simulatorului și utilizată în
+actualizările ulterioare.
+
+\textbf{Cunoștințe (K).}
+Sunt păstrate pragurile de densitate,
+regimurile anterioare și informațiile
+privind schimbările de reguli.
+
+Controllerul permite astfel existența
+unor reguli diferite pe tronsoane
+diferite ale aceluiași coridor.
+
+\subsection{Calibrarea pragurilor și histerezis}
+
+Diagrama fundamentală descrie relația
+dintre densitatea traficului și debit.
+
+\begin{equation}
+q=\rho\cdot\overline{v}
+\end{equation}
+
+În experimentul preliminar efectuat
+pe drumul circular, modelul NaSch
+a prezentat un debit maxim observat
+de aproximativ 1270 veh/h/bandă,
+pentru o densitate de aproximativ
+38,13 veh/km/bandă.
+
+Această densitate a fost utilizată
+ca referință pentru stabilirea
+pragurilor controllerului.
+
+Pragul de intrare în regimul aglomerat
+a fost stabilit la aproximativ 80\%
+din densitatea critică observată.
+
+Pragul de intrare în regimul blocat
+a fost stabilit la aproximativ 150\%
+din aceeași densitate.
+
+Pentru evitarea comutărilor repetate
+în apropierea pragurilor sunt utilizate
+valori distincte de intrare și ieșire.
+
+\begin{table}[htbp]
 \centering
-\caption{Parametrii principali și justificarea lor}
-\label{tab:param}
+\caption{Pragurile controllerului
+[veh/km/bandă]}
+\label{tab:praguri}
 \small
-\begin{tabular}{@{}p{0.28\columnwidth}p{0.18\columnwidth}p{0.42\columnwidth}@{}}
+\begin{tabular}{lcc}
 \toprule
-Parametru & Valoare & Justificare \\
+Regim & Intrare & Ieșire\\
 \midrule
-... & ... & din literatură, din date sau dintr-un experiment preliminar \\
+Aglomerat & 31 & 26\\
+Blocat & 57 & 49\\
 \bottomrule
 \end{tabular}
 \end{table}
 
+Algoritmul de clasificare aplicat
+pentru fiecare tronson este:
+
+\begin{enumerate}
+\item Dacă densitatea este cel puțin
+57 sau regimul anterior este blocat
+și densitatea rămâne cel puțin 49,
+se selectează regimul blocat.
+
+\item În caz contrar, dacă densitatea
+este cel puțin 31 sau regimul anterior
+este aglomerat ori blocat și densitatea
+rămâne cel puțin 26, se selectează
+regimul aglomerat.
+
+\item În celelalte situații se
+selectează regimul liber.
+\end{enumerate}
+
+Pragurile reprezintă o calibrare
+inițială bazată pe simulare, nu valori
+validate prin măsurători reale.
+
+\subsection{Parametrii sistemului}
+
+\begin{table}[htbp]
+\centering
+\caption{Parametrii principali ai simulării}
+\label{tab:param}
+\small
+\begin{tabular}{@{}p{0.31\columnwidth}
+p{0.20\columnwidth}
+p{0.37\columnwidth}@{}}
+\toprule
+Parametru & Valoare & Justificare\\
+\midrule
+Lungime celulă & 7,5 m & Discretizarea modelului\\
+Pas temporal & 1 s & Actualizare microscopică\\
+Viteză maximă & 2 celule/pas & Aproximativ 54 km/h\\
+Probabilitate $p$ & 0,3 & Configurație experimentală\\
+Probabilitate $p_0$ & 0,6 & Pornire întârziată în VDR\\
+Lungime coridor & 4000 m & Scenariu urban\\
+Număr benzi & 2 & Schimbarea benzilor\\
+Lungime tronson & 400 m & Adaptare locală\\
+Fereastră MAPE-K & 60 s & Reducerea fluctuațiilor\\
+Încălzire & 600 s & Reducerea efectelor inițiale\\
+Durată totală & 3600 s & Evaluare experimentală\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==========================================================
 \section{Date și configurare}
-% aprox. 1 pagină: sursele datelor (cu licență), pregătirea lor, seed-uri, număr de rulări,
-% perioada de încălzire, hardware, versiuni (requirements.lock.txt), comanda de rulare.
+% ==========================================================
+
+\subsection{Sursele datelor}
+
+Proiectul utilizează datele furnizate în
+kitul disciplinei, disponibil în
+repository-ul SADA-resurse.
+
+Datele includ un extract OpenStreetMap,
+coordonatele zonei și un profil al
+fluxului de trafic.
+
+Fișierele de intrare sunt organizate
+în directorul \texttt{data/p1\_coridor/}.
+
+Extractul OpenStreetMap este utilizat
+ca resursă geografică de context.
+Rețeaua SUMO utilizată în comparație
+este un coridor drept generat
+programatic, nu o reconstrucție
+integrală a rețelei rutiere reale.
+
+Informațiile privind proveniența,
+data obținerii și licențele sunt
+documentate în fișierul
+\texttt{data/DATA.md}.
+
+Licența datelor OpenStreetMap este
+Open Database License (ODbL).
+Condițiile exacte de reutilizare
+ale celorlalte fișiere furnizate
+în kit trebuie confirmate înaintea
+predării finale.
+
+\subsection{Scenarii experimentale}
+
+Au fost definite șase scenarii,
+prezentate în Tabelul~\ref{tab:scenarii}.
+
+\begin{table}[htbp]
+\centering
+\caption{Scenariile experimentale}
+\label{tab:scenarii}
+\small
+\begin{tabular}{lcc}
+\toprule
+Scenariu & Cerere [veh/h] & Incident\\
+\midrule
+Cerere scăzută & 600 & Nu\\
+Cerere medie & 1200 & Nu\\
+Cerere ridicată & 1800 & Nu\\
+Suprasarcină & 3000 & Nu\\
+Incident & 1200 & Da\\
+Incident intens & 2400 & Da\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Pentru fiecare scenariu sunt evaluate
+patru variante:
+
+\begin{itemize}
+\item NaSch fix, utilizat ca referință;
+\item VDR fix;
+\item STS fix;
+\item selecția adaptivă a regulilor.
+\end{itemize}
+
+Fiecare configurație este evaluată
+utilizând 20 de seed-uri, cu valori
+între 1000 și 1019.
+
+Numărul total de experimente este:
+
+\begin{equation}
+N=6\cdot4\cdot20=480.
+\end{equation}
+
+Durata fiecărei simulări este de
+3600 s, dintre care primele 600 s
+constituie perioada de încălzire.
+
+Indicatorii principali sunt calculați
+pentru intervalul de evaluare de
+3000 s.
+
+\subsection{Configurația SUMO}
+
+Rețeaua de referință SUMO este
+formată din zece segmente de câte
+400 m, cu două benzi.
+
+Pentru comparația diagramelor
+fundamentale, viteza maximă
+configurată este de 15 m/s.
+
+Sunt utilizați detectori de tip E1
+pentru colectarea informațiilor
+privind debitul, viteza și ocuparea.
+
+Densitatea SUMO este aproximată
+pe baza gradului de ocupare și
+a lungimii vehiculelor.
+
+Această metodă diferă de calculul
+densității spațiale în automatul
+celular, ceea ce limitează
+comparabilitatea directă.
+
+Comparația este efectuată pentru
+debitele de intrare de 600, 1200,
+1800 și 3000 veh/h.
+
+\subsection{Indicatorii de performanță}
+
+Timpul mediu de parcurs este
+calculat pentru vehiculele care
+finalizează traseul în perioada
+de evaluare.
+
+\begin{equation}
+T_{med}=\frac{1}{N_{ies}}
+\sum_{i=1}^{N_{ies}}
+(t_{ies,i}-t_{intr,i})
+\end{equation}
+
+Debitul la ieșire este calculat
+prin raportarea numărului vehiculelor
+care părăsesc coridorul la durata
+perioadei de evaluare.
+
+\begin{equation}
+Q_{ies}=\frac{3600N_{ies}}{T_{eval}}
+\end{equation}
+
+Timpul de revenire este evaluat
+după eliminarea incidentului.
+
+Revenirea este considerată
+realizată la finalul primei
+ferestre complete de monitorizare
+în care viteza medie a tronsonului
+afectat atinge cel puțin 90\%
+din valoarea de referință
+anterioară incidentului.
+
+Pentru scenariile fără incident,
+indicatorul nu este aplicabil.
+
+
+\subsection{Mediul de execuție}
+
+Experimentele au fost efectuate pe un laptop
+HP Laptop 15s-fq1xxx, având următoarea configurație
+hardware și software:
+
+\begin{itemize}
+    \item Procesor: Intel Core i3-1005G1, 1,20 GHz;
+    \item Memorie RAM: 8 GB;
+    \item Sistem de operare: Microsoft Windows 10 Home,
+    versiunea 10.0.19045;
+    \item Limbaj de programare: Python 3.13.5;
+    \item Simulator de referință: SUMO 1.29.0.
+\end{itemize}
+
+Implementarea utilizează bibliotecile NumPy,
+Pandas, SciPy, Matplotlib, PyYAML, TraCI și sumolib.
+
+Experimentele au fost executate într-un mediu virtual
+Python, pentru izolarea dependențelor proiectului.
+Versiunile bibliotecilor sunt documentate în
+fișierele de configurare ale mediului.
+
+Experimentul principal poate fi reprodus prin
+următoarele comenzi:
+
+\begin{verbatim}
+python scripts/run_all.py
+python scripts/make_figures.py
+python scripts/report_numbers.py
+\end{verbatim}
+
+Seed-urile și parametrii experimentali sunt păstrați
+în fișierul \texttt{config/default.yaml}.
 
 \section{Rezultate}
-% 2-3 pagini. Comparație cu cel puțin o variantă de referință, medie ± abatere standard.
-% Fiecare figură și fiecare tabel sunt comentate în text.
-Tabelul~\ref{tab:rezultate} rezumă rezultatele pe toate scenariile.
+% ==========================================================
+
+Rezultatele prezentate în această
+secțiune reprezintă varianta de
+lucru aferentă etapei M4.
+
+\subsection{Diagrama spațiu-timp}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]
+{space_time_nasch_rho0.3.pdf}
+\caption{Diagrama spațiu-timp pentru
+modelul NaSch, la densitatea
+relativă $\rho=0,3$.}
+\label{fig:space}
+\end{figure}
+
+Figura~\ref{fig:space} permite
+urmărirea distribuției vehiculelor
+în spațiu și timp.
+
+Reprezentarea este utilizată pentru
+investigarea deplasării vehiculelor
+și a structurilor colective care
+apar prin aplicarea regulilor locale.
+
+\subsection{Diagrama fundamentală}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]
+{fundamental_diagram.pdf}
+\caption{Diagramele fundamentale
+pentru modelele NaSch, VDR și STS.}
+\label{fig:fundamental}
+\end{figure}
+
+Figura~\ref{fig:fundamental}
+prezintă relația dintre densitatea
+traficului și debit pentru cele
+trei reguli implementate.
+
+Curba NaSch a fost utilizată
+pentru identificarea densității
+critice observate și pentru
+calibrarea pragurilor de adaptare.
+
+Diferențele dintre curbe motivează
+investigarea selecției regulilor
+în funcție de regimul traficului.
+
+\subsection{Comparația CA--SUMO}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]
+{fundamental_ca_sumo.pdf}
+\caption{Comparația diagramelor
+fundamentale pentru automatul
+celular și simulatorul SUMO.}
+\label{fig:sumo}
+\end{figure}
+
+Figura~\ref{fig:sumo} permite
+compararea relației dintre
+densitate și debit pentru cele
+două modele.
+
+Debitul maxim observat în
+intervalele de densitate agregate
+este de aproximativ 1339 veh/h/bandă
+pentru automatul celular și
+1869 veh/h/bandă pentru SUMO.
+
+Valorile reprezintă maximele
+observate în condițiile experimentului,
+nu estimări definitive ale
+capacității reale a drumului.
+
+Diferențele sunt influențate
+de discretizarea automatului
+celular, modelele de deplasare,
+generarea vehiculelor și metoda
+de estimare a densității.
+
+\subsection{Rezultatele experimentale agregate}
+
+Tabelul~\ref{tab:rezultate}
+prezintă valorile medii și
+abaterile standard pentru
+configurațiile evaluate.
 
 \begin{table*}[t]
 \centering
-\caption{Rezultate (medie $\pm$ abatere standard pe $n$ rulări)}
+\caption{Rezultatele experimentale:
+medie și abatere standard pe 20 de
+rulări pentru fiecare configurație}
 \label{tab:rezultate}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}llccc@{}}
+\resizebox{0.90\textwidth}{!}{%
+\begin{tabular}{llccc}
 \toprule
-Scenariu & Variantă & Timp mediu de parcurs [s] & Debit la ieșire [veh/h] & Timp de revenire [s] \\
+Scenariu & Variantă &
+Timp de parcurs [s] &
+Debit [veh/h] &
+Revenire [s]\\
 \midrule
-\IfFileExists{../../results/tables/summary.tex}{\input{../../results/tables/summary.tex}}{%
-\textit{rulați scripts/make\_figures.py} & \\}
+
+\IfFileExists{../../results/tables/summary.tex}
+{\input{../../results/tables/summary.tex}}
+{\input{tabele/summary.tex}}
+
 \bottomrule
 \end{tabular}}
 \end{table*}
 
-\begin{figure}[t]
+În scenariile cu cerere scăzută
+și medie, varianta adaptivă
+obține aceleași rezultate agregate
+ca referința NaSch.
+
+Pentru cererea scăzută, timpul
+mediu de parcurs este de
+315,7 $\pm$ 0,3 s.
+
+Pentru cererea medie, timpul
+mediu este de 319,1 $\pm$ 0,5 s,
+iar debitul la ieșire este de
+1216 $\pm$ 38 veh/h.
+
+În scenariul cu cerere ridicată,
+diferențele dintre NaSch și
+varianta adaptivă sunt reduse.
+
+\subsection{Timpul mediu de parcurs}
+
+\begin{figure*}[htbp]
 \centering
-\figsau{box_travel_time_mean}{\columnwidth}
-\caption{Titlul spune ce se măsoară, pe ce scenarii, câte rulări.}
+\includegraphics[width=0.85\textwidth]
+{box_travel_time_mean.pdf}
+\caption{Distribuția timpului mediu
+de parcurs pentru cele patru
+variante și șase scenarii,
+pe 20 de rulări per configurație.}
 \label{fig:box}
-\end{figure}
+\end{figure*}
 
-\section{Discuție și limite}
-% aprox. 1 pagină: ce arată rezultatele, ce nu arată, ce ar trebui verificat în continuare.
+Figura~\ref{fig:box} prezintă
+distribuția timpilor de parcurs.
 
-\section{Concluzii}
-% jumătate de pagină: ce s-a obținut (cu un număr) și ce rămâne deschis.
+Cea mai importantă diferență
+între varianta adaptivă și
+referința NaSch este observată
+în scenariul de suprasarcină.
 
-\IfFileExists{IEEEtran.bst}{\bibliographystyle{IEEEtran}}{\bibliographystyle{ieeetr}}
-\bibliography{refs}
+Timpul mediu de parcurs scade
+de la 404,4 $\pm$ 4,9 s la
+342,1 $\pm$ 5,4 s.
 
-\appendix
-\section*{Anexă: declarația privind instrumentele folosite}
-\begin{tabular}{@{}p{0.25\columnwidth}p{0.65\columnwidth}@{}}
+Diferența relativă este:
+
+\begin{equation}
+\Delta T=
+\frac{342,1-404,4}{404,4}
+\cdot100\approx-15,4\%.
+\end{equation}
+
+Totuși, varianta STS fixă
+obține un timp mediu de
+330,6 $\pm$ 0,6 s, inferior
+celui obținut de varianta
+adaptivă.
+
+Prin urmare, controllerul
+nu identifică în toate
+situațiile regula cu
+performanța optimă.
+
+\subsection{Debitul la ieșire}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]
+{box_throughput.pdf}
+\caption{Distribuția debitului
+la ieșirea din coridor pentru
+scenariile experimentale.}
+\label{fig:throughput}
+\end{figure*}
+
+În scenariul de suprasarcină,
+debitul variantei NaSch fixe
+este de 2630 $\pm$ 9 veh/h,
+în timp ce varianta adaptivă
+obține 2105 $\pm$ 21 veh/h.
+
+Reducerea debitului este
+de aproximativ 20,0\%.
+
+Această scădere trebuie
+analizată împreună cu
+reducerea timpului mediu
+de parcurs.
+
+Un timp mai mic pentru
+vehiculele care finalizează
+traseul nu implică automat
+o îmbunătățire a performanței
+globale a sistemului.
+
+În scenariul cu incident
+în trafic intens, debitul
+scade de la 2366 la
+2080 veh/h, reprezentând
+o reducere de 12,1\%.
+
+\subsection{Revenirea după incident}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]
+{box_recovery_time.pdf}
+\caption{Distribuția timpului de revenire după incident.}
+\label{fig:recovery}
+\end{figure*}
+
+În scenariul cu incident
+și cerere de 1200 veh/h,
+timpul mediu de revenire
+este de 63,0 $\pm$ 13,4 s,
+atât pentru NaSch fix, cât
+și pentru varianta adaptivă.
+
+În scenariul cu incident
+în trafic intens, ambele
+variante obțin 60,0 s.
+
+Rezultatele nu demonstrează
+o îmbunătățire a timpului
+de recuperare prin strategia
+adaptivă utilizată.
+
+Rezoluția temporală de
+60 s a ferestrei de
+monitorizare limitează
+detectarea diferențelor
+de recuperare mai mici.
+
+\subsection{Comportamentul adaptiv în timp}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]
+{demo_p1_timeline.pdf}
+\caption{Evoluția traficului și
+deciziile controllerului în
+scenariul cu incident în trafic
+intens, seed 1000.}
+\label{fig:timeline}
+\end{figure*}
+
+Figura~\ref{fig:timeline}
+prezintă evoluția vitezei
+și deciziile controllerului
+pentru un exemplu de simulare.
+
+Incidentul este activ
+între momentele 1800 s
+și 1920 s.
+
+Reprezentarea permite
+urmărirea temporală a
+schimbărilor de reguli,
+în raport cu evoluția
+stării traficului.
+
+Deciziile sunt documentate
+și în jurnalul generat
+de scriptul demonstrativ.
+
+Acest experiment evidențiază
+funcționarea buclei de
+adaptare, însă nu demonstrează
+în mod izolat că toate
+schimbările de reguli sunt
+cauzate de incident.
+
+\subsection{Analiza statistică}
+
+Comparațiile dintre varianta
+adaptivă și referința NaSch
+sunt realizate utilizând
+testul Mann--Whitney și
+mărimea efectului A12
+\cite{vargha2000}.
+
+Pragul de semnificație
+utilizat este $\alpha=0,05$.
+
+\begin{table*}[htbp]
+\centering
+\caption{Comparații statistice
+selectate între varianta adaptivă
+și referința NaSch fixă}
+\label{tab:stat}
+\small
+\begin{tabular}{llccc}
 \toprule
-Instrument & Pentru ce și în ce parte \\
+Scenariu & Indicator &
+Diferență [\%] & Valoare $p$ & A12\\
 \midrule
-... & ... \\
+Cerere scăzută & Timp parcurs & 0,0 & 1 & 0,50\\
+Cerere medie & Timp parcurs & 0,0 & 1 & 0,50\\
+Cerere ridicată & Timp parcurs & +0,1 & 0,756 & 0,53\\
+Suprasarcină & Timp parcurs & -15,4 & $6,8\cdot10^{-8}$ & 0,00\\
+Suprasarcină & Debit & -20,0 & $6,66\cdot10^{-8}$ & 0,00\\
+Incident & Revenire & 0,0 & 1 & 0,50\\
+Incident intens & Timp parcurs & +0,3 & 0,351 & 0,59\\
+Incident intens & Debit & -12,1 & $6,79\cdot10^{-8}$ & 0,00\\
+Incident intens & Revenire & 0,0 & 1 & 0,50\\
 \bottomrule
 \end{tabular}
+\end{table*}
 
-\noindent Comanda care reface rezultatele: \texttt{python scripts/run\_all.py \&\& python scripts/make\_figures.py}
+Tabelul~\ref{tab:stat}
+prezintă principalele
+comparații statistice.
+
+În scenariul de suprasarcină,
+atât reducerea timpului de
+parcurs, cât și reducerea
+debitului sunt semnificative
+statistic conform metodei
+utilizate.
+
+Pentru incidentul în trafic
+intens, reducerea debitului
+este de asemenea semnificativă
+statistic.
+
+Valorile A12 apropiate de zero
+indică o separare pronunțată
+a rezultatelor în direcția
+valorilor mai mici ale
+variantei adaptive.
+
+Interpretarea depinde de
+indicator: valorile mai mici
+sunt favorabile pentru timpul
+de parcurs, dar nefavorabile
+pentru debit.
+
+Pentru celelalte comparații,
+rezultatele nu furnizează
+suficiente dovezi pentru
+identificarea unor diferențe
+semnificative.
+
+Absența semnificației statistice
+nu demonstrează echivalența
+celor două variante.
+
+% ==========================================================
+
+\section{Discuție și limite}
+% ==========================================================
+
+Rezultatele experimentale
+confirmă implementarea unui
+mecanism capabil să modifice
+dinamic regulile automatului
+celular pe baza stării
+observate a traficului.
+
+În regimurile cu cerere
+scăzută și medie, rezultatele
+variantei adaptive sunt
+similare referinței NaSch.
+
+În condiții de suprasarcină,
+reducerea timpului mediu
+de parcurs este însoțită
+de reducerea debitului
+la ieșirea din coridor.
+
+Acest compromis evidențiază
+necesitatea evaluării
+simultane a mai multor
+indicatori de performanță.
+
+\subsection{Limitele indicatorilor}
+
+Timpul mediu de parcurs
+este calculat pentru
+vehiculele care finalizează
+traseul.
+
+Timpul petrecut în coada
+de așteptare înainte de
+intrarea în coridor nu
+este inclus în această
+metrică.
+
+De asemenea, vehiculele
+care nu finalizează traseul
+până la terminarea simulării
+nu contribuie la media
+timpului de parcurs.
+
+În consecință, reducerea
+acestei medii poate apărea
+simultan cu acumularea
+vehiculelor în coada
+de intrare.
+
+O evaluare extinsă ar
+trebui să includă lungimea
+cozii, timpul total de
+așteptare și numărul
+vehiculelor rămase în
+sistem.
+
+\subsection{Limitele strategiei adaptive}
+
+Controllerul utilizează
+praguri fixe și o asociere
+predefinită între regimurile
+de trafic și regulile
+automatului celular.
+
+Deși densitatea și viteza
+sunt monitorizate, selecția
+regimului este bazată pe
+densitate și starea anterioară.
+
+Nu este implementată
+optimizarea automată a
+pragurilor sau evaluarea
+online a efectului fiecărei
+decizii asupra tuturor
+indicatorilor.
+
+În plus, utilizarea unei
+ferestre de 60 s poate
+introduce întârzieri în
+reacția controllerului.
+
+O direcție viitoare este
+investigarea unei strategii
+multiobiectiv, care să
+penalizeze reducerea
+debitului și acumularea
+vehiculelor.
+
+\subsection{Limitele comparației cu SUMO}
+
+Comparația utilizează
+un coridor simplificat,
+fără reprezentarea completă
+a unei rețele urbane reale.
+
+Automatul celular și SUMO
+utilizează modele diferite
+de deplasare, metode
+diferite de introducere
+a vehiculelor și metode
+diferite de estimare a
+densității.
+
+Prin urmare, diferențele
+dintre diagramele fundamentale
+nu trebuie interpretate
+exclusiv ca erori ale
+automatului celular.
+
+Validarea în raport cu
+măsurători reale de trafic
+nu a fost realizată.
+
+\subsection{Limitele analizei experimentale}
+
+Evaluarea este realizată
+pentru un singur coridor
+și un număr finit de
+scenarii.
+
+Pragurile controllerului
+sunt calibrate utilizând
+rezultate preliminare
+ale modelului.
+
+Robustețea strategiei
+față de modificarea
+lungimii coridorului,
+numărului benzilor,
+ferestrei de monitorizare
+și probabilităților de
+randomizare rămâne de
+investigat.
+
+Aceleași seed-uri sunt
+utilizate pentru variantele
+experimentale.
+
+Deși analiza urmează
+metoda Mann--Whitney
+prevăzută în infrastructura
+disciplinei, o analiză
+statistică pereche ar
+putea valorifica suplimentar
+această organizare.
+
+Valorile raportate sunt
+exploratorii și nu includ
+o corecție explicită
+pentru comparații multiple.
+
+% ==========================================================
+\section{Concluzii}
+% ==========================================================
+
+Lucrarea prezintă implementarea
+unui simulator microscopic
+de trafic bazat pe automate
+celulare, integrat cu un
+controller autoadaptiv
+MAPE-K.
+
+Sistemul permite selectarea
+dinamică a regulilor NaSch,
+VDR și STS, în funcție
+de densitatea traficului
+și de regimurile anterioare
+ale tronsoanelor.
+
+Evaluarea experimentală
+cuprinde șase scenarii,
+patru variante și 20
+de seed-uri, însumând
+480 de simulări.
+
+În scenariul de
+suprasarcină, varianta
+adaptivă reduce timpul
+mediu de parcurs cu
+15,4\% față de referința
+NaSch, dar debitul
+la ieșire scade
+simultan cu 20,0\%.
+
+În scenariile cu incident,
+strategia implementată
+nu demonstrează o
+reducere semnificativă
+a timpului de revenire.
+
+Rezultatele confirmă
+funcționarea mecanismului
+de adaptare, fără a
+demonstra superioritatea
+globală a strategiei
+adaptive față de
+toate regulile fixe.
+
+Comparația cu SUMO
+evidențiază posibilitatea
+analizării comportamentului
+macroscopic al automatului
+celular în raport cu
+un simulator microscopic
+de referință.
+
+Direcțiile viitoare includ
+optimizarea pragurilor,
+evaluarea multiobiectiv,
+monitorizarea cozilor de
+așteptare și extinderea
+experimentelor la alte
+configurații de trafic.
+
+% ==========================================================
+% BIBLIOGRAFIE
+% ==========================================================
+
+\IfFileExists{IEEEtran.bst}
+{\bibliographystyle{IEEEtran}}
+{\bibliographystyle{ieeetr}}
+
+\bibliography{refs}
+
+% ==========================================================
+% ANEXE
+% ==========================================================
+
+\clearpage
+\appendix
+
+\section*{Anexă: Declarația privind instrumentele folosite}
+
+\begin{table*}[htbp]
+\centering
+\small
+\begin{tabular}{p{0.14\textwidth}
+p{0.12\textwidth}
+p{0.29\textwidth}
+p{0.33\textwidth}}
+\toprule
+Instrument & Dată & Utilizare & Componentă\\
+\midrule
+ChatGPT &
+Dec. 2026 &
+Asistență la implementarea și
+explicarea controllerului &
+Controller MAPE-K și configurare\\
+
+ChatGPT &
+Dec. 2026 &
+Asistență la implementarea
+experimentelor &
+Mecanism experimental și metrici\\
+
+ChatGPT &
+Dec. 2026 &
+Integrarea SUMO și generarea
+comparației &
+Scripturile SUMO și CA--SUMO\\
+
+ChatGPT &
+Dec. 2026 &
+Depanare, testare și
+reprezentarea adaptării &
+Demonstrație și jurnalizare\\
+
+ChatGPT &
+Dec. 2026 &
+Organizarea documentației
+și utilizarea Git &
+README, DATA.md și repository\\
+
+ChatGPT &
+Dec. 2026 &
+Structurarea și redactarea
+raportului, bibliografie și
+interpretarea rezultatelor &
+Raport și autoevaluare\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Rezultatele numerice provin
+din rularea efectivă a
+simulărilor și prelucrarea
+datelor experimentale.
+
+Responsabilitatea pentru
+verificarea implementării
+și explicarea codului și
+figurilor revine membrilor
+echipei.
+
+% TODO: completați eventualele instrumente
+% utilizate de celălalt membru al echipei.
+
+\section*{Anexă: Reproducerea rezultatelor}
+
+Repository-ul proiectului:
+
+\url{https://github.com/madalinacote/proiect-sada-p1}
+
+Comenzile principale:
+
+\begin{verbatim}
+python scripts/check_env.py
+python -m pytest -q -rs
+python scripts/run_all.py
+python scripts/make_figures.py
+python scripts/report_numbers.py
+python scripts/milestone_check.py M4
+\end{verbatim}
+
+La momentul redactării
+variantei de lucru au
+fost validate 19 teste
+automate și toate cele
+șase verificări automate
+ale etapei M4.
 
 \end{document}
